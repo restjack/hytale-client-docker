@@ -29,6 +29,8 @@ for ((i = 0; i < 60; i++)); do [[ "$(page)" != 000 ]] && break; sleep 1; done
 [[ "$(page)" == 401 ]] && ok "the page asks for a password" || no "the page asks for a password ($(page))"
 [[ "$(page -u hytale:wrong)" == 401 ]] && ok "a wrong password is refused" || no "a wrong password is refused"
 [[ "$(page -u hytale:only-a-test)" == 200 ]] && ok "the right password works" || no "the right password works ($(page -u hytale:only-a-test))"
+check "the log says when the page is ready" bash -c 'sleep 3; docker logs hytest 2>&1 | grep "page is ready"'
+docker logs hytest 2>&1 | grep "page is"
 sleep 10
 [[ "$(docker exec hytest hytale status)" == stopped ]] && ok "the game is not started by itself" || no "the game is not started by itself"
 check "no Hytale files in the image" docker run --rm --entrypoint bash "$image" -c '! find / -xdev -iname "*hytale-launcher*" | grep -q .'
