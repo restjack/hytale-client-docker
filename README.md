@@ -3,7 +3,7 @@
 Runs the Hytale game client in a container with an NVIDIA graphics card, on a virtual screen that you open in your browser.
 It is made for modders who want to look at an asset pack in the game.
 
-**Status: first version.** The launcher starts and shows its window. Logging in and playing on a graphics card are **not tested yet**.
+**Status: it works on one real computer** (Unraid, RTX 5060, driver 580): log in, install, and play in a Creative world. Pictures on request are new and **not tried in the game yet**.
 
 ## What it does and doesn't do
 
@@ -22,6 +22,7 @@ It is made for modders who want to look at an asset pack in the game.
 - The device `/dev/nvidia-modeset`. If it is missing, run this once on the host: `nvidia-modprobe --modeset`
 
 If the log of the container says `unusable: Failed to allocate GBM buffer`, the page does work, but without the card. Then look at the driver first.
+With such a driver the page can also take two minutes or more to come up at each start. The log says which step it is at.
 
 The card is shared. Other containers keep using it, but they have to share its memory while the game runs.
 
@@ -40,6 +41,8 @@ The card is shared. Other containers keep using it, but they have to share its m
 5. Wait about a minute: the first start takes longer. Click the container's icon and choose **WebUI**. The browser warns about the certificate, because the container made it itself. Go on.
 6. Log in with the name `hytale` and your password. The Hytale launcher should appear.
 7. Log in to Hytale there. A browser inside the container opens for it. Then install the game and play.
+8. Does the mouse only spin the view? Open the side bar of the page and turn on **Gaming mode** (or press Ctrl+Shift+M). The page then holds the
+   mouse, as a game needs. Press Escape three times to leave it.
 
 More than one NVIDIA card? Change `--gpus all` to `--gpus device=` and the number of the card, at **Extra Parameters** (advanced view).
 
@@ -84,6 +87,39 @@ After a stop, the memory of the game is free again, on the card too. The empty s
 
 Look through the messages before you share them: they can say something about your account.
 
+## Pictures on request
+
+For comparing a pack after each change. You put a small file in the screenshots folder; the container starts the game, does the steps in the file,
+saves the pictures and stops the game. Whoever makes the file needs no password and no Docker.
+
+**Set it up once**
+1. Make a world with the name `Screenshot Test`, only for this: **Creative**, as flat as possible. Turn on your packs for it. Leave the world.
+2. Set `HYTALE_REQUESTS` to `true` and `HYTALE_AUTOSTART` to `false`. Both are in the Unraid template.
+
+**Use it:** write a request, for example `first.json`, somewhere else and then move it to `requests` in the screenshots folder.
+The pictures and a `result.json` come in `runs/first`. If something is not as expected, the run stops; `result.json` says at which step and why,
+and `error.png` shows the screen. Each request needs a new name.
+
+```json
+{"steps": [{"start": true}, {"expect": "play", "seconds": 120}, {"picture": "launcher"}]}
+```
+
+| Step | What it does |
+|---|---|
+| `{"start": true}`, `{"stop": true}` | starts the launcher, stops everything. A run always stops the game at its end |
+| `{"wait": 5}` | waits, at most 120 seconds |
+| `{"expect": "words", "seconds": 60}` | waits until these words are on the screen |
+| `{"click": "Play", "which": 1}` | clicks on words, only on a few that belong to opening and leaving a world. `which` is needed if they are there more than once, counted from the top |
+| `{"key": "F8"}` | presses `F8`, `F12`, `Escape`, `Return` or `v` |
+| `{"command": "time ..."}` | a command of the game, without the `/`. Only `tp`, `time`, `weather`, `block set` and a few others |
+| `{"picture": "front"}` | saves the screen as `front.png`, 1920 x 1080 |
+
+With `"keep": true` next to `steps` the game stays open for the next request, for ten minutes.
+
+**What it can't do:** it runs no programs, and refuses the whole file if one step is not in the table. Commands only work while `Screenshot Test` is open.
+With any other world open, or while you play yourself, it does nothing. It never types a password. It is off unless you turn it on.
+The screen can show your account name, so look at the pictures before you share them.
+
 ## Safety
 
 - **The page is for your home network.** Don't open its port in your router: whoever gets in can use your Hytale login.
@@ -113,12 +149,12 @@ This is how I read Hytale's [licence](https://hytale.com/eula) (version 2.3) and
 - You may install and use the game on devices you own or control, for personal, non-commercial use (2.1). Nothing there forbids a container.
   So don't run this on someone else's computer, and don't sell it as a service.
 - The game may only be installed and authenticated with the Hytale Launcher (5.1). That is what happens here.
-- Cheats, bots and unauthorized third-party tools are forbidden (4.1 and 4.2 of the terms). There is no bot in this image. Whether a script that takes
-  pictures in your own test world counts as one is not clear.
+- Cheats, bots and unauthorized third-party tools are forbidden (4.1 and 4.2 of the terms). There is no bot that plays in this image. Pictures on request press a few keys
+  in your own local test world, never on a server. Whether that counts as a bot is not clear from the text, so it is off by default and your own choice.
 
 ## For whoever works on it
 
-- `root/usr/local/bin` has the scripts: `hytale` (the commands), `hytale-session` (starts and stops), `hytale-launch` (gets the launcher), `hytale-packs`.
+- `root/usr/local/bin` has the scripts: `hytale` (the commands), `hytale-session` (starts and stops), `hytale-launch` (gets the launcher), `hytale-packs`, `hytale-requests` (pictures), `hytale-wait` (messages at the start).
 - `tests/smoke.sh IMAGE` starts the image without a graphics card and checks the password, the packs, the rights, and that the launcher shows its window.
   GitHub runs it before each new image. Nobody logs in there.
 - The base image has a fixed version in the `Dockerfile`. Change that line to update it.

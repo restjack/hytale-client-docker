@@ -55,9 +55,9 @@ check "a link opens in the browser for the login" docker exec hytest pgrep -f fi
 docker exec hytest hytale stop
 check "after stop nothing of it runs" docker exec hytest bash -c '! ps -eo comm | grep -iE "^(hytale-launch|WebKit|firefox)"'
 
-echo "== pictures on request"
+echo "== pictures on request, on X11: there the session goes when the card does not work with Wayland"
 docker rm -f hytest > /dev/null
-docker run -d --name hytest "${rights[@]}" -e PUID="$(id -u)" -e PGID="$(id -g)" -e PASSWORD=only-a-test -e HYTALE_AUTOSTART=false -e HYTALE_REQUESTS=true \
+docker run -d --name hytest "${rights[@]}" -e PUID="$(id -u)" -e PGID="$(id -g)" -e PASSWORD=only-a-test -e HYTALE_AUTOSTART=false -e HYTALE_REQUESTS=true -e PIXELFLUX_WAYLAND=false \
     -p 127.0.0.1:3001:3001 -v "$here/config:/config" -v "$here/packs:/packs:ro" -v "$here/screenshots:/screenshots" "$image" > /dev/null
 for ((i = 0; i < 60; i++)); do [[ -d "$here/screenshots/requests" ]] && break; sleep 1; done
 sleep 10
@@ -82,7 +82,7 @@ world "Screenshot Test"
 gives "a command works in the test world" inworld '[{"command":"help tp"},{"key":"F8"},{"picture":"after"}]' "[true,3,null]" true
 world "My own world"
 gives "nothing is done in another world" other '[{"key":"F8"}]' "another world is open"
-docker exec hytest pkill -x sleep
+docker exec hytest pkill -f "sleep 600"
 docker exec hytest hytale start > /dev/null
 gives "nothing is done while someone plays" busy '[{"key":"F8"}]' "someone else has started"
 [[ "$(docker exec hytest hytale status)" == running ]] && ok "and that game stays open" || no "and that game stays open"

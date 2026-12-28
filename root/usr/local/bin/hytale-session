@@ -36,7 +36,8 @@ if [[ "${HYTALE_REQUESTS,,}" == true ]]; then
     while :; do hytale-requests; sleep 5; done &
 fi
 
-while sleep 1; do
+while :; do
+    sleep 1
     if [[ -e "$run/running" ]]; then
         if [[ ! -e "$run/wanted" ]]; then
             stop_all
