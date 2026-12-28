@@ -11,7 +11,7 @@ check() { if "${@:2}" > /dev/null 2>&1; then ok "$1"; else no "$1"; fi; }
 
 # The same rights as in the guide and in the template for Unraid.
 rights=(--cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add KILL
-        --cap-add MKNOD --cap-add SETGID --cap-add SETUID --security-opt no-new-privileges --shm-size 1gb)
+        --cap-add SETGID --cap-add SETUID --security-opt no-new-privileges --shm-size 1gb)
 
 echo "== without a password"
 timeout 90 docker run --rm --name nopass "${rights[@]}" "$image" > "$here/nopass.log" 2>&1
