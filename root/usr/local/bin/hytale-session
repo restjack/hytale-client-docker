@@ -28,8 +28,13 @@ stop_all() {
 }
 
 job=
-rm -f "$run/wanted" "$run/running"
+rm -f "$run/wanted" "$run/running" "$run/by-request"
 [[ "${HYTALE_AUTOSTART,,}" == true ]] && touch "$run/wanted"
+
+# Pictures on request, only if the owner has turned that on.
+if [[ "${HYTALE_REQUESTS,,}" == true ]]; then
+    while :; do hytale-requests; sleep 5; done &
+fi
 
 while sleep 1; do
     if [[ -e "$run/running" ]]; then

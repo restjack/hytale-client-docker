@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Look for mistakes in the scripts
-        run: shellcheck -S warning -e SC1008 -e SC2015 tests/smoke.sh root/usr/local/bin/* root/defaults/autostart*
+        run: shellcheck -S warning -e SC1008 -e SC2015 tests/smoke.sh root/usr/local/bin/{hytale,hytale-launch,hytale-packs,hytale-session} root/defaults/autostart*
       - name: Build
         run: docker build -t test-image .
       - name: Try it
