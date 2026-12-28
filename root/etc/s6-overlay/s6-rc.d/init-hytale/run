@@ -33,4 +33,12 @@ fi
 if ! s6-setuidgid abc test -w /screenshots; then
     echo "[hytale] WARNING: the user of this container (PUID ${PUID:-911}) can't write in /screenshots."
 fi
+
+# Older NVIDIA drivers need a setting on the host. Only a message: the page works without the card too.
+driver=$(grep -oE '[0-9]{3}\.[0-9.]+' /proc/driver/nvidia/version 2>/dev/null | head -n1)
+modeset=$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null)
+if [[ -n "$driver" && "$modeset" == N && "$(printf '%s\n' 595.80 "$driver" | sort -V | head -n1)" != 595.80 ]]; then
+    echo "[hytale] WARNING: NVIDIA driver $driver without nvidia-drm.modeset=1 on the host. The game may not be able to use the card."
+    echo "[hytale] Install driver 595.80 or newer, or see 'What the host needs' in the README."
+fi
 exit 0

@@ -14,7 +14,7 @@
   <TemplateURL>https://raw.githubusercontent.com/restjack/hytale-client-docker/main/unraid/hytale-client.xml</TemplateURL>
   <ExtraParams>--runtime nvidia --gpus all --device /dev/nvidia-modeset --shm-size=1gb --security-opt no-new-privileges --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add KILL --cap-add SETGID --cap-add SETUID</ExtraParams>
   <Requires>The Nvidia Driver plugin, best with driver 595.80 or newer.</Requires>
-  <Config Name="Browser page" Target="3001" Default="3001" Mode="tcp" Description="Port of the page with the screen (https). Don't open this port in your router." Type="Port" Display="always" Required="true" Mask="false">3001</Config>
+  <Config Name="Browser page" Target="3001" Default="3011" Mode="tcp" Description="Port of the page with the screen (https). Don't open this port in your router." Type="Port" Display="always" Required="true" Mask="false">3011</Config>
   <Config Name="Password" Target="PASSWORD" Default="" Mode="" Description="Password for the page. Choose a new one, not the one of your Hytale account. Without it the container does not start." Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="User name" Target="CUSTOM_USER" Default="hytale" Mode="" Description="Name to log in to the page." Type="Variable" Display="always" Required="true" Mask="false">hytale</Config>
   <Config Name="Start the game by itself" Target="HYTALE_AUTOSTART" Default="true|false" Mode="" Description="true: the launcher starts with the container. false: only when you ask for it." Type="Variable" Display="always" Required="true" Mask="false">true</Config>

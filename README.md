@@ -21,6 +21,8 @@ It is made for modders who want to look at an asset pack in the game.
   [guide of LinuxServer](https://docs.linuxserver.io/selkies/user-guide/gpu/), whose image this one is built on.
 - The device `/dev/nvidia-modeset`. If it is missing, run this once on the host: `nvidia-modprobe --modeset`
 
+If the log of the container says `unusable: Failed to allocate GBM buffer`, the page does work, but without the card. Then look at the driver first.
+
 The card is shared. Other containers keep using it, but they have to share its memory while the game runs.
 
 ## Unraid
@@ -35,7 +37,7 @@ The card is shared. Other containers keep using it, but they have to share its m
 
 3. Go to **Docker**, click **Add Container**, and choose **hytale-client** at **Template**.
 4. Fill in a **password**, and the folders for your packs and screenshots. Click **Apply**.
-5. Click the container's icon and choose **WebUI**. The browser warns about the certificate, because the container made it itself. Go on.
+5. Wait about a minute: the first start takes longer. Click the container's icon and choose **WebUI**. The browser warns about the certificate, because the container made it itself. Go on.
 6. Log in with the name `hytale` and your password. The Hytale launcher should appear.
 7. Log in to Hytale there. A browser inside the container opens for it. Then install the game and play.
 
@@ -48,7 +50,7 @@ docker run -d --name hytale-client \
   --runtime nvidia --gpus all --device /dev/nvidia-modeset --shm-size=1gb \
   --security-opt no-new-privileges --cap-drop ALL \
   --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add KILL --cap-add SETGID --cap-add SETUID \
-  -p 3001:3001 \
+  -p 3011:3001 \
   -e PASSWORD='choose one' -e PUID=1000 -e PGID=1000 \
   -v /path/to/game:/config \
   -v /path/to/packs:/packs:ro \
@@ -56,7 +58,7 @@ docker run -d --name hytale-client \
   ghcr.io/restjack/hytale-client-docker:latest
 ```
 
-Then open `https://` and the address of the host, with `:3001` behind it.
+Then open `https://` and the address of the host, with `:3011` behind it. Is that port taken? Change only the first number of `3011:3001`.
 
 ## Packs
 
