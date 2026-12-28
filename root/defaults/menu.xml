@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+<menu id="root-menu" label="MENU">
+<item label="Start Hytale"><action name="Execute"><command>/usr/local/bin/hytale start</command></action></item>
+<item label="Stop Hytale"><action name="Execute"><command>/usr/local/bin/hytale stop</command></action></item>
+</menu>
+</openbox_menu>

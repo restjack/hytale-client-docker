@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>hytale-client</Name>
+  <Repository>ghcr.io/restjack/hytale-client-docker:latest</Repository>
+  <Registry>https://github.com/restjack/hytale-client-docker/pkgs/container/hytale-client-docker</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/restjack/hytale-client-docker/issues</Support>
+  <Project>https://github.com/restjack/hytale-client-docker</Project>
+  <Overview>Not official. Runs the Hytale client with a screen in your browser, to test asset packs. You need your own Hytale account that owns the game, and an NVIDIA card. The game is not in the image: the official launcher downloads it.</Overview>
+  <Category>GameServers: Tools:</Category>
+  <WebUI>https://[IP]:[PORT:3001]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/restjack/hytale-client-docker/main/unraid/hytale-client.xml</TemplateURL>
+  <ExtraParams>--runtime nvidia --gpus all --device /dev/nvidia-modeset --shm-size=1gb --security-opt no-new-privileges --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add KILL --cap-add SETGID --cap-add SETUID</ExtraParams>
+  <Requires>The Nvidia Driver plugin, best with driver 595.80 or newer.</Requires>
+  <Config Name="Browser page" Target="3001" Default="3001" Mode="tcp" Description="Port of the page with the screen (https). Don't open this port in your router." Type="Port" Display="always" Required="true" Mask="false">3001</Config>
+  <Config Name="Password" Target="PASSWORD" Default="" Mode="" Description="Password for the page. Choose a new one, not the one of your Hytale account. Without it the container does not start." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="User name" Target="CUSTOM_USER" Default="hytale" Mode="" Description="Name to log in to the page." Type="Variable" Display="always" Required="true" Mask="false">hytale</Config>
+  <Config Name="Start the game by itself" Target="HYTALE_AUTOSTART" Default="true|false" Mode="" Description="true: the launcher starts with the container. false: only when you ask for it." Type="Variable" Display="always" Required="true" Mask="false">true</Config>
+  <Config Name="Game and login" Target="/config" Default="/mnt/user/appdata/hytale-client" Mode="rw" Description="The game, your worlds and your login. Don't share this folder with anyone." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/hytale-client</Config>
+  <Config Name="Asset packs" Target="/packs" Default="" Mode="ro" Description="Folder with the packs you want to test. The container can only read it." Type="Path" Display="always" Required="false" Mask="false"/>
+  <Config Name="Screenshots" Target="/screenshots" Default="" Mode="rw" Description="Folder for the screenshots." Type="Path" Display="always" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>

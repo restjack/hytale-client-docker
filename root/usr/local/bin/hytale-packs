@@ -1,0 +1,28 @@
+#!/bin/bash
+# Copies every pack from /packs into the Mods folder of the game. /packs itself is never changed.
+# Packs that were copied before and are gone from /packs are removed again. Other mods are left alone.
+set -euo pipefail
+shopt -s nullglob
+
+mods="${XDG_DATA_HOME:-$HOME/.local/share}/Hytale/UserData/Mods"
+list="$mods/.copied-from-packs"
+mkdir -p "$mods"
+touch "$list"
+
+while IFS= read -r name; do
+    [[ -z "$name" || "$name" == */* || "$name" == . || "$name" == .. ]] && continue
+    rm -rf "${mods:?}/$name"
+done < "$list"
+: > "$list"
+
+for pack in /packs/*; do
+    name=$(basename "$pack")
+    [[ -f "$pack/manifest.json" || "$name" == *.zip || "$name" == *.jar ]] || continue
+    if [[ -e "$mods/$name" ]]; then
+        echo "[hytale] skipped $name: the game already has a mod with that name that is not from /packs"
+        continue
+    fi
+    echo "$name" >> "$list"
+    cp -r --no-preserve=mode,ownership "$pack" "$mods/$name"
+    echo "[hytale] pack: $name"
+done
