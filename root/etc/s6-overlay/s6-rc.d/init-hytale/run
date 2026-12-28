@@ -26,6 +26,10 @@ if [[ ! -e /config/Pictures ]]; then
 fi
 echo 'XDG_PICTURES_DIR="/screenshots"' > /config/.config/user-dirs.dirs
 lsiown abc:abc /config/.config/user-dirs.dirs
+# A folder that Docker has just made belongs to root. Only an empty one is changed.
+if [[ -z "$(ls -A /screenshots)" ]]; then
+    lsiown abc:abc /screenshots
+fi
 if ! s6-setuidgid abc test -w /screenshots; then
     echo "[hytale] WARNING: the user of this container (PUID ${PUID:-911}) can't write in /screenshots."
 fi

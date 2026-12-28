@@ -46,8 +46,12 @@ docker exec hytest hytale log
 check "no missing libraries" docker exec hytest bash -c '! ldd /config/.local/share/Hytale/hytale-launcher | grep "not found"'
 check "its window is made by webkit" docker exec hytest pgrep -f WebKitWebProcess
 docker exec hytest ps -eo user:12,rss,comm --sort=-rss | head -12
+# The login opens in a browser inside the container, with the same settings as the launcher has.
+docker exec -u abc hytest bash -c 'while IFS= read -r -d "" v; do export "$v"; done < /proc/$(pgrep -x hytale-launcher)/environ; xdg-open https://hytale.com > /tmp/open.log 2>&1 &'
+sleep 15
+check "a link opens in the browser for the login" docker exec hytest pgrep -f firefox-esr
 docker exec hytest hytale stop
-check "after stop nothing of it runs" docker exec hytest bash -c '! pgrep -f "hytale-launcher|WebKit|firefox"'
+check "after stop nothing of it runs" docker exec hytest bash -c '! ps -eo comm | grep -iE "^(hytale-launch|WebKit|firefox)"'
 docker restart hytest > /dev/null; sleep 20
 [[ "$(page -u hytale:only-a-test)" == 200 ]] && ok "it comes back after a restart" || no "it comes back after a restart"
 [[ $bad != 0 ]] && docker logs hytest 2>&1 | tail -60

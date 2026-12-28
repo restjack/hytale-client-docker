@@ -18,6 +18,7 @@ ENV TITLE="Hytale test client" \
     PIXELFLUX_WAYLAND=true \
     CUSTOM_USER=hytale \
     HYTALE_AUTOSTART=true \
+    XDG_DATA_HOME=/config/.local/share \
     DISABLE_SUDO=true \
     DISABLE_TERMINALS=true \
     START_DOCKER=false \
@@ -28,6 +29,7 @@ ENV TITLE="Hytale test client" \
     SELKIES_PRINTING_ENABLED=false \
     SELKIES_FILE_TRANSFERS=none \
     SELKIES_COMMAND_ENABLED=false \
+    SELKIES_UI_SIDEBAR_SHOW_APPS=false \
     SELKIES_ENABLE_SHARING=false
 
 COPY /root /

@@ -33,7 +33,5 @@ fi
 
 hytale-packs
 cd "$data"
-# The launcher shows a web page inside its window. With NVIDIA this stays empty without the next line.
-export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER-1}"
 echo "[hytale] starting the launcher"
 exec "$launcher"
