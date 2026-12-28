@@ -1,0 +1,6 @@
+# Never commit login data, game files or screenshots of a private world
+.env
+config/
+game/
+shots/
+*.flatpak
