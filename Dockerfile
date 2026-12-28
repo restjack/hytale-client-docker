@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.title="Hytale Client Docker" \
 # webkit2gtk and gtk: the window of the launcher. firefox-esr: the page where you log in.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl firefox-esr jq libgtk-3-0t64 libicu76 libwebkit2gtk-4.1-0 procps unzip xdg-utils && \
+        ca-certificates curl firefox-esr jq libgtk-3-0t64 libicu76 libwebkit2gtk-4.1-0 procps python3 python3-pil tesseract-ocr tesseract-ocr-eng unzip xdg-utils && \
     apt-get autoclean && \
     rm -rf /var/lib/apt/lists/* /var/tmp/* /tmp/*
 
@@ -18,6 +18,10 @@ ENV TITLE="Hytale test client" \
     PIXELFLUX_WAYLAND=true \
     CUSTOM_USER=hytale \
     HYTALE_AUTOSTART=true \
+    HYTALE_REQUESTS=false \
+    HYTALE_TEST_WORLD="Screenshot Test" \
+    SELKIES_MANUAL_WIDTH=1920 \
+    SELKIES_MANUAL_HEIGHT=1080 \
     DISABLE_SUDO=true \
     DISABLE_TERMINALS=true \
     START_DOCKER=false \

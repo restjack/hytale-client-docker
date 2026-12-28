@@ -1,0 +1,348 @@
+#!/usr/bin/python3
+"""Takes pictures of the game when a request file asks for it. Only runs with HYTALE_REQUESTS=true.
+
+A request is a JSON file in /screenshots/requests. It can only choose from the steps below: it can't run
+programs, and it can only press a few keys, click on a few words and use a few commands of the game.
+Commands only work while the test world is open, and with any other world open it does nothing at all.
+The pictures and a result.json come in /screenshots/runs/NAME.
+"""
+import base64
+import glob
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+
+from PIL import Image, ImageOps
+
+FOLDER = os.environ.get("HYTALE_REQUEST_FOLDER", "/screenshots")
+WORLD = os.environ.get("HYTALE_TEST_WORLD") or "Screenshot Test"
+RUN = "/run/hytale"
+DATA = os.path.realpath((os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")) + "/Hytale")
+
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,60}")
+# Words it may click on. Nothing that buys, accepts, deletes, logs in or goes to a server of others.
+WORDS = {"play", "worlds", "singleplayer", "single player", "enter world", "load world", "resume", "back",
+         "leave world", "exit world", "save and quit", "quit to menu", "exit to menu", "main menu"}
+KEYS = {"F8", "F12", "Escape", "Return", "v"}
+# Commands of the game. None that lets others in, gives rights or reaches another world.
+COMMAND = re.compile(r"(help|tp|block set|block get|spawnblock|time|noon|weather set|weather get|weather reset|gamemode creative"
+                     r"|resetrotation|fillblocks|clearblocks)( [A-Za-z0-9_.,~=%\[\]-]+){0,12}")
+LONGEST = 30 * 60   # seconds for one run
+KEPT = 10 * 60      # seconds a kept game stays open without a new request
+
+
+class Stop(Exception):
+    """The run ends here, with this message."""
+
+
+def ask(action, **more):
+    body = json.dumps({"action": action, **more}).encode()
+    request = urllib.request.Request("http://127.0.0.1:5005/computer-use", body, {
+        "Authorization": "Bearer " + open(RUN + "/token").read().strip(), "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=130) as answer:
+        return json.load(answer)
+
+
+def screen():
+    return base64.b64decode(ask("screenshot")["data"])
+
+
+def plain(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def find(text, picture=None):
+    """The middle of each place on the screen where these words stand, from top to bottom."""
+    wanted = [w for w in map(plain, text.split()) if w]
+    image = Image.open(io.BytesIO(picture or screen())).convert("L")
+    places = []
+    for version in (image, ImageOps.invert(image)):
+        data = io.BytesIO()
+        version.resize((image.width * 2, image.height * 2)).save(data, "PNG")
+        table = subprocess.run(["tesseract", "-", "-", "--psm", "11", "tsv"], input=data.getvalue(),
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=True).stdout.decode()
+        words = []
+        for line in table.splitlines()[1:]:
+            f = line.split("\t")
+            if len(f) == 12 and float(f[10]) >= 40 and plain(f[11]):
+                words.append((plain(f[11]), *(int(v) / 2 for v in f[6:10])))
+        for i in range(len(words) - len(wanted) + 1):
+            part = words[i:i + len(wanted)]
+            if [w[0] for w in part] != wanted or max(w[2] for w in part) - min(w[2] for w in part) > part[0][4]:
+                continue
+            x = (part[0][1] + part[-1][1] + part[-1][3]) / 2
+            y = part[0][2] + part[0][4] / 2
+            if all(abs(x - a) > 20 or abs(y - b) > 20 for a, b in places):
+                places.append((round(x), round(y)))
+    return sorted(places, key=lambda p: (p[1], p[0]))
+
+
+def processes():
+    for p in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(p).st_uid == os.getuid() and int(p[6:]) != os.getpid():
+                yield p
+        except OSError:
+            pass
+
+
+def open_worlds():
+    """Names of the worlds that a program on this computer has open. A server of others gives none."""
+    found = set()
+    saves = re.compile(re.escape(DATA + "/UserData/Saves/") + r"([^/\0]+)")
+    for p in processes():
+        texts = []
+        try:
+            texts.append(open(p + "/cmdline", errors="replace").read())
+        except OSError:
+            pass
+        for link in [p + "/cwd", *glob.glob(p + "/fd/*")]:
+            try:
+                texts.append(os.readlink(link))
+            except OSError:
+                pass
+        for t in texts:
+            found.update(saves.findall(t))
+    return found
+
+
+def check_world(needed):
+    worlds = open_worlds()
+    if worlds - {WORLD}:
+        raise Stop("another world is open than '%s', so nothing is done" % WORLD)
+    if needed and not worlds:
+        raise Stop("the world '%s' is not open" % WORLD)
+
+
+def running():
+    return os.path.exists(RUN + "/running")
+
+
+def programs():
+    """Which game this was: the checksum of the programs that run from its folder."""
+    found = {}
+    for p in processes():
+        try:
+            exe = os.readlink(p + "/exe")
+            if exe.startswith(DATA + "/") and exe not in found:
+                with open(exe, "rb") as f:
+                    found[exe] = hashlib.file_digest(f, "sha256").hexdigest()
+        except OSError:
+            pass
+    return {k[len(DATA) + 1:]: v for k, v in sorted(found.items())}
+
+
+def packs():
+    found = {}
+    for m in sorted(glob.glob("/packs/*/manifest.json")):
+        try:
+            found[os.path.basename(os.path.dirname(m))] = str(json.load(open(m)).get("Version"))
+        except (OSError, ValueError, AttributeError):
+            found[os.path.basename(os.path.dirname(m))] = "unknown"
+    return found
+
+
+def number(value, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise Stop("a number from %s to %s is needed, not %r" % (low, high, value))
+    return value
+
+
+def check(steps):
+    """Refuses the whole request before anything is done if one step is not allowed."""
+    if not isinstance(steps, list) or not 0 < len(steps) <= 600:
+        raise Stop("'steps' must be a list of 1 to 600 steps")
+    names = set()
+    for i, s in enumerate(steps, 1):
+        try:
+            if not isinstance(s, dict) or not s:
+                raise Stop("not a step")
+            kind, value = next(iter(s.items()))
+            more = set(s) - {kind}
+            allowed = {"click": {"which", "seconds"}, "expect": {"seconds"}}.get(kind, set())
+            if more - allowed:
+                raise Stop("unknown: " + ", ".join(sorted(more - allowed)))
+            if "seconds" in s:
+                number(s["seconds"], 0, 600)
+            if "which" in s:
+                number(s["which"], 1, 50)
+            if kind in ("start", "stop"):
+                if value is not True:
+                    raise Stop("write true behind it")
+            elif kind == "wait":
+                number(value, 0, 120)
+            elif kind == "picture":
+                if not isinstance(value, str) or not NAME.fullmatch(value) or value in names:
+                    raise Stop("a new name of letters, numbers, - and _ is needed")
+                names.add(value)
+            elif kind == "click":
+                if not isinstance(value, str) or value.lower() not in WORDS | {WORLD.lower()}:
+                    raise Stop("it may not click on that")
+            elif kind == "expect":
+                if not isinstance(value, str) or not plain(value) or len(value) > 80:
+                    raise Stop("words to look for are needed")
+            elif kind == "key":
+                if value not in KEYS:
+                    raise Stop("it may not press that key")
+            elif kind == "command":
+                if not isinstance(value, str) or len(value) > 200 or not COMMAND.fullmatch(value):
+                    raise Stop("it may not use that command")
+            else:
+                raise Stop("this step does not exist")
+        except Stop as e:
+            raise Stop("step %d is not allowed: %s" % (i, e)) from None
+
+
+def look_for(text, seconds):
+    end = time.time() + seconds
+    while True:
+        places = find(text)
+        if places or time.time() > end:
+            return places
+        time.sleep(1)
+
+
+def do(step, out, state):
+    kind, value = next(iter(step.items()))
+    if kind == "start":
+        if running():
+            return
+        open(RUN + "/wanted", "w").close()
+        open(RUN + "/by-request", "w").close()
+        end = time.time() + 30
+        while not running():
+            if time.time() > end:
+                raise Stop("the launcher did not start")
+            time.sleep(.5)
+    elif kind == "stop":
+        stop_game()
+    elif kind == "wait":
+        time.sleep(value)
+    elif kind == "picture":
+        with open("%s/%s.png" % (out, value), "wb") as f:
+            f.write(screen())
+        state["programs"].update(programs())
+    elif not running():
+        raise Stop("the game is not running; is it closed, or did it crash?")
+    elif kind == "expect":
+        if not look_for(value, step.get("seconds", 60)):
+            raise Stop("'%s' does not appear on the screen" % value)
+    elif kind == "click":
+        check_world(False)
+        places = look_for(value, step.get("seconds", 30))
+        if not places:
+            raise Stop("'%s' does not appear on the screen" % value)
+        if len(places) > 1 and "which" not in step:
+            raise Stop("'%s' is on the screen %d times, at %s; add 'which'" % (value, len(places), places))
+        if step.get("which", 1) > len(places):
+            raise Stop("'%s' is on the screen only %d times" % (value, len(places)))
+        check_world(False)
+        ask("left_click", coordinate=places[int(step.get("which", 1)) - 1])
+    elif kind == "key":
+        check_world(False)
+        ask("key", text=value)
+    elif kind == "command":
+        check_world(True)
+        ask("type", text="/")
+        time.sleep(.5)
+        ask("type", text=value)
+        time.sleep(.2)
+        ask("key", text="Return")
+        time.sleep(.5)
+
+
+def stop_game():
+    for f in ("wanted", "by-request"):
+        if os.path.exists("%s/%s" % (RUN, f)):
+            os.remove("%s/%s" % (RUN, f))
+    end = time.time() + 45
+    while running() and time.time() < end:
+        time.sleep(.5)
+
+
+def run(path):
+    name = os.path.basename(path)[:-5]
+    out = "%s/runs/%s" % (FOLDER, name)
+    os.makedirs(out)      # refused if it is there, so an old result is never overwritten
+    result = {"ok": False, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "world": WORLD, "packs": packs()}
+    state = {"programs": {}}
+    keep = False
+    mine = False
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            text = f.read(200001)
+        os.rename(path, out + "/request.json")
+        if len(text) > 200000:
+            raise Stop("the request is too large")
+        try:
+            request = json.loads(text)
+        except ValueError as e:
+            raise Stop("the request is not correct JSON: %s" % e) from None
+        if not isinstance(request, dict) or set(request) - {"steps", "keep"}:
+            raise Stop("a request has only 'steps' and 'keep'")
+        check(request.get("steps"))
+        if running() and not os.path.exists(RUN + "/by-request"):
+            raise Stop("someone else has started the game; stop it first")
+        mine = True
+        end = time.time() + LONGEST
+        for i, step in enumerate(request["steps"], 1):
+            result["step"] = i
+            if time.time() > end:
+                raise Stop("the run takes longer than %d minutes" % (LONGEST // 60))
+            do(step, out, state)
+        result["ok"] = True
+        keep = request.get("keep") is True
+    except Stop as e:
+        result["error"] = str(e)
+    except Exception as e:
+        traceback.print_exc()
+        result["error"] = "%s: %s" % (type(e).__name__, e)
+    if mine and not result["ok"]:
+        try:
+            with open(out + "/error.png", "wb") as f:
+                f.write(screen())
+        except Exception as e:
+            result["no_picture"] = str(e)
+    if mine and not keep:
+        stop_game()
+    result["programs"] = state["programs"]
+    result["ended"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    if os.path.lexists(path):
+        os.remove(path)
+    with open(out + "/result.part", "w") as f:
+        json.dump(result, f, indent=1)
+    os.rename(out + "/result.part", out + "/result.json")
+    print("[hytale] request %s: %s" % (name, "done" if result["ok"] else result["error"]), flush=True)
+
+
+def main():
+    os.makedirs(FOLDER + "/requests", exist_ok=True)
+    os.makedirs(FOLDER + "/runs", exist_ok=True)
+    print("[hytale] waiting for requests in %s/requests" % FOLDER, flush=True)
+    last = time.time()
+    while True:
+        if not running() and os.path.exists(RUN + "/by-request") and not os.path.exists(RUN + "/wanted"):
+            os.remove(RUN + "/by-request")
+        for path in sorted(glob.glob(FOLDER + "/requests/*.json")):
+            name = os.path.basename(path)[:-5]
+            if not NAME.fullmatch(name) or os.path.exists("%s/runs/%s" % (FOLDER, name)):
+                print("[hytale] request refused: a new name of letters, numbers, - and _ is needed", flush=True)
+                os.rename(path, path + ".refused")
+                continue
+            run(path)
+            last = time.time()
+        if os.path.exists(RUN + "/by-request") and time.time() - last > KEPT:
+            print("[hytale] no new request, so the game is stopped", flush=True)
+            stop_game()
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

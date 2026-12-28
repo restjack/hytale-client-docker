@@ -1,0 +1,17 @@
+#!/bin/bash
+# Says in the log how long the page takes to come up, and which step it is at.
+port="${CUSTOM_HTTPS_PORT:-3001}"
+up() { curl -sk -o /dev/null --max-time 3 "https://127.0.0.1:$port/"; }
+SECONDS=0
+next=15
+while ! up; do
+    if ((SECONDS >= next)); then
+        echo "[hytale] the page is not ready after $SECONDS seconds. At work now:"
+        # Longest running first; the numbers are seconds.
+        ps -eo etimes=,args= --sort=-etimes | grep -E 'selkies|Xvfb|Xwayland' | grep -v grep | cut -c1-160 | sed 's/^/[hytale]  /'
+        next=$((next + 15))
+    fi
+    ((SECONDS > 900)) && exit
+    sleep 1
+done
+echo "[hytale] the page is ready after $SECONDS seconds"

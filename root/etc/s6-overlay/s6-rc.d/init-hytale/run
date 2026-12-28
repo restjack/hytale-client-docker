@@ -34,6 +34,16 @@ if ! s6-setuidgid abc test -w /screenshots; then
     echo "[hytale] WARNING: the user of this container (PUID ${PUID:-911}) can't write in /screenshots."
 fi
 
+# For pictures on request the page's own server also takes keys and clicks from inside the container.
+# It listens only there, with a password that is new at each start.
+if [[ "${HYTALE_REQUESTS,,}" == true ]]; then
+    token=$(tr -d '-' < /proc/sys/kernel/random/uuid)$(tr -d '-' < /proc/sys/kernel/random/uuid)
+    install -m 400 -o abc -g abc /dev/null /run/hytale/token
+    echo "$token" > /run/hytale/token
+    printf '%s' "$token" > /run/s6/container_environment/SELKIES_COMPUTER_USE_TOKEN
+    printf '127.0.0.1:5005' > /run/s6/container_environment/SELKIES_COMPUTER_USE_BIND
+fi
+
 # Older NVIDIA drivers need a setting on the host. Only a message: the page works without the card too.
 driver=$(grep -oE '[0-9]{3}\.[0-9.]+' /proc/driver/nvidia/version 2>/dev/null | head -n1)
 modeset=$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null)
@@ -41,4 +51,7 @@ if [[ -n "$driver" && "$modeset" == N && "$(printf '%s\n' 595.80 "$driver" | sor
     echo "[hytale] WARNING: NVIDIA driver $driver without nvidia-drm.modeset=1 on the host. The game may not be able to use the card."
     echo "[hytale] Install driver 595.80 or newer, or see 'What the host needs' in the README."
 fi
+
+# The base image is silent while it tries the graphics card, and that can take minutes.
+hytale-wait &
 exit 0

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"start": true},
+    {"expect": "play", "seconds": 120},
+    {"picture": "launcher"}
+  ]
+}
