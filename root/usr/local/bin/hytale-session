@@ -1,0 +1,51 @@
+#!/bin/bash
+# Runs as long as the container does. Starts the game when /run/hytale/wanted is there,
+# and stops all of it when that file goes away.
+run=/run/hytale
+data="$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/Hytale")"
+
+# Every process that runs a program from the folder of the game: launcher, game and its server.
+ours() {
+    local p exe
+    for p in /proc/[0-9]*; do
+        exe=$(readlink "$p/exe" 2>/dev/null) || continue
+        [[ "$exe" == "$data"/* ]] && echo "${p#/proc/}"
+    done
+}
+
+stop_all() {
+    local pids i
+    [[ -n "$job" ]] && kill "$job" 2>/dev/null
+    pids=$(ours)
+    [[ -n "$pids" ]] && kill $pids 2>/dev/null
+    for ((i = 0; i < 20; i++)); do
+        [[ -z "$(ours)" ]] && break
+        sleep 1
+    done
+    pids=$(ours)
+    [[ -n "$pids" ]] && kill -9 $pids 2>/dev/null
+    pkill -u "$(id -u)" -f firefox-esr
+}
+
+job=
+rm -f "$run/wanted" "$run/running"
+[[ "${HYTALE_AUTOSTART,,}" == true ]] && touch "$run/wanted"
+
+while sleep 1; do
+    if [[ -e "$run/running" ]]; then
+        if [[ ! -e "$run/wanted" ]]; then
+            stop_all
+            rm -f "$run/running"
+            job=
+            echo "[hytale] stopped" >> "$run/log"
+        elif ! kill -0 "$job" 2>/dev/null && [[ -z "$(ours)" ]]; then
+            rm -f "$run/running" "$run/wanted"   # closed in its own window, or it could not start
+            job=
+            echo "[hytale] closed" >> "$run/log"
+        fi
+    elif [[ -e "$run/wanted" ]]; then
+        touch "$run/running"
+        hytale-launch > "$run/log" 2>&1 &
+        job=$!
+    fi
+done

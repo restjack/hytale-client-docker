@@ -1,0 +1,32 @@
+#!/usr/bin/with-contenv bash
+# Runs as root before the browser page starts.
+
+# Without a password the page would be open to everyone who can reach it.
+if [[ -z "${PASSWORD}" && ! -s "${SELKIES_BASIC_AUTH_PASSWORD_FILE:-/nothing}" ]]; then
+    echo "[hytale] STOP: set PASSWORD first. The container does not start without a password."
+    echo 1 > /run/s6-linux-init-container-results/exitcode
+    /run/s6/basedir/bin/halt
+    exit 1
+fi
+
+# A number that stays the same when the container is made again, so a login that is
+# tied to this machine can stay valid. It is random and says nothing about the host.
+if [[ ! -s /config/.machine-id ]]; then
+    tr -d '-' < /proc/sys/kernel/random/uuid > /config/.machine-id
+fi
+cat /config/.machine-id > /etc/machine-id
+
+mkdir -p /run/hytale /config/.config /config/.local/share/Hytale /packs /screenshots
+lsiown abc:abc /run/hytale /config/.machine-id /config/.config /config/.local /config/.local/share /config/.local/share/Hytale
+
+# The game saves screenshots in the Pictures folder of the user.
+if [[ ! -e /config/Pictures ]]; then
+    ln -s /screenshots /config/Pictures
+    lsiown -h abc:abc /config/Pictures
+fi
+echo 'XDG_PICTURES_DIR="/screenshots"' > /config/.config/user-dirs.dirs
+lsiown abc:abc /config/.config/user-dirs.dirs
+if ! s6-setuidgid abc test -w /screenshots; then
+    echo "[hytale] WARNING: the user of this container (PUID ${PUID:-911}) can't write in /screenshots."
+fi
+exit 0

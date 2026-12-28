@@ -1,0 +1,39 @@
+#!/bin/bash
+# Gets the official launcher if it is not there yet, copies the packs, and starts the launcher.
+set -euo pipefail
+
+data="${XDG_DATA_HOME:-$HOME/.local/share}/Hytale"
+launcher="$data/hytale-launcher"
+list=https://launcher.hytale.com/version/release/launcher.json
+
+if [[ ! -x "$launcher" ]]; then
+    echo "[hytale] downloading the official launcher from launcher.hytale.com"
+    mkdir -p "$data"
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    curl -fsSL --proto =https --retry 3 "$list" -o "$work/launcher.json"
+    url=$(jq -er .download_url.linux.amd64.url "$work/launcher.json")
+    sum=$(jq -er .download_url.linux.amd64.sha256 "$work/launcher.json")
+    if [[ "$url" != https://launcher.hytale.com/* ]]; then
+        echo "[hytale] STOP: the download is not on launcher.hytale.com: $url"
+        exit 1
+    fi
+    curl -fsSL --proto =https --retry 3 "$url" -o "$work/launcher.zip"
+    if ! echo "$sum  $work/launcher.zip" | sha256sum -c --quiet; then
+        echo "[hytale] STOP: the download is damaged (its checksum is not the one Hytale gives)"
+        exit 1
+    fi
+    # unzip gives 1 for a warning; the test after it decides.
+    unzip -qo "$work/launcher.zip" hytale-launcher -d "$work" || true
+    test -s "$work/hytale-launcher"
+    install -m 755 "$work/hytale-launcher" "$launcher"
+    rm -rf "$work"
+    trap - EXIT
+fi
+
+hytale-packs
+cd "$data"
+# The launcher shows a web page inside its window. With NVIDIA this stays empty without the next line.
+export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER-1}"
+echo "[hytale] starting the launcher"
+exec "$launcher"
