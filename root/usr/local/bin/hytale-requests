@@ -3,6 +3,7 @@
 
 A request is a JSON file in /screenshots/requests. It can only choose from the steps below: it can't run
 programs, and it can only press a few keys, click on a few words and use a few commands of the game.
+In the test world it can also use the block in front of the player, and click and write in the screen that opens.
 Commands only work while the test world is open, and with any other world open it does nothing at all.
 The pictures and a result.json come in /screenshots/runs/NAME.
 """
@@ -18,6 +19,8 @@ import sys
 import time
 import traceback
 import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageOps
 
@@ -30,7 +33,10 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,60}")
 # Words it may click on. Nothing that buys, accepts, deletes, logs in or goes to a server of others.
 WORDS = {"play", "worlds", "singleplayer", "single player", "enter world", "load world", "resume", "back",
          "leave world", "exit world", "save and quit", "quit to menu", "exit to menu", "main menu"}
-KEYS = {"F8", "F12", "Escape", "Return", "v"}
+KEYS = {"F8", "F12", "Escape", "Return", "v", "f"}
+# Clicks anywhere on the screen. Only in the test world, and only after an "expect" has found its words there.
+MOUSE = {"click_at": "left_click", "right_click_at": "right_click", "point_at": "mouse_move"}
+WRITE = re.compile(r"[A-Za-z0-9 ._-]{1,40}")   # no "/", so it can't be a command
 # Commands of the game. None that lets others in, gives rights or reaches another world.
 COMMAND = re.compile(r"(help|tp|block set|block get|spawnblock|time|noon|weather set|weather get|weather reset|gamemode creative"
                      r"|resetrotation|fillblocks|clearblocks)( [A-Za-z0-9_.,~=%\[\]-]+){0,12}")
@@ -58,16 +64,25 @@ def plain(text):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+def read(image):
+    """All words in this picture, as a table of tesseract."""
+    data = io.BytesIO()
+    image.save(data, "PNG")
+    return subprocess.run(["tesseract", "-", "-", "--psm", "11", "tsv"], input=data.getvalue(), stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=120, check=True, env={**os.environ, "OMP_THREAD_LIMIT": "2"}).stdout.decode()
+
+
 def find(text, picture=None):
     """The middle of each place on the screen where these words stand, from top to bottom."""
     wanted = [w for w in map(plain, text.split()) if w]
     image = Image.open(io.BytesIO(picture or screen())).convert("L")
+    image = image.resize((image.width * 2, image.height * 2))
+    # The last one keeps only light text. Without it, a word on a coloured button is not found.
+    versions = (image, ImageOps.invert(image), image.point(lambda p: 0 if p > 150 else 255))
     places = []
-    for version in (image, ImageOps.invert(image)):
-        data = io.BytesIO()
-        version.resize((image.width * 2, image.height * 2)).save(data, "PNG")
-        table = subprocess.run(["tesseract", "-", "-", "--psm", "11", "tsv"], input=data.getvalue(),
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=True).stdout.decode()
+    with ThreadPoolExecutor(len(versions)) as pool:
+        tables = list(pool.map(read, versions))
+    for table in tables:
         words = []
         for line in table.splitlines()[1:]:
             f = line.split("\t")
@@ -146,6 +161,12 @@ def packs():
             found[os.path.basename(os.path.dirname(m))] = str(json.load(open(m)).get("Version"))
         except (OSError, ValueError, AttributeError):
             found[os.path.basename(os.path.dirname(m))] = "unknown"
+    for m in sorted(glob.glob("/packs/*.jar") + glob.glob("/packs/*.zip")):
+        try:
+            with zipfile.ZipFile(m) as z:
+                found[os.path.basename(m)] = str(json.loads(z.read("manifest.json")).get("Version"))
+        except (OSError, ValueError, AttributeError, KeyError, zipfile.BadZipFile):
+            found[os.path.basename(m)] = "unknown"
     return found
 
 
@@ -191,6 +212,14 @@ def check(steps):
             elif kind == "key":
                 if value not in KEYS:
                     raise Stop("it may not press that key")
+            elif kind in MOUSE:
+                if not isinstance(value, list) or len(value) != 2:
+                    raise Stop("a place is needed: [from the left, from the top]")
+                number(value[0], 0, 1919)
+                number(value[1], 0, 1079)
+            elif kind == "write":
+                if not isinstance(value, str) or not WRITE.fullmatch(value):
+                    raise Stop("only 1 to 40 letters, numbers, spaces and . _ - can be written")
             elif kind == "command":
                 if not isinstance(value, str) or len(value) > 200 or not COMMAND.fullmatch(value):
                     raise Stop("it may not use that command")
@@ -211,6 +240,8 @@ def look_for(text, seconds):
 
 def do(step, out, state):
     kind, value = next(iter(step.items()))
+    if kind in ("start", "stop", "click", "key", "command"):
+        state["seen"] = False     # another screen may be open after this
     if kind == "start":
         if running():
             return
@@ -234,6 +265,16 @@ def do(step, out, state):
     elif kind == "expect":
         if not look_for(value, step.get("seconds", 60)):
             raise Stop("'%s' does not appear on the screen" % value)
+        state["seen"] = True
+    elif kind in MOUSE or kind == "write":
+        check_world(True)
+        if not state["seen"]:
+            raise Stop("an 'expect' must find the words of the screen first")
+        if kind == "write":
+            ask("type", text=value)
+        else:
+            ask(MOUSE[kind], coordinate=value)
+        time.sleep(.3)
     elif kind == "click":
         check_world(False)
         places = look_for(value, step.get("seconds", 30))
@@ -246,7 +287,7 @@ def do(step, out, state):
         check_world(False)
         ask("left_click", coordinate=places[int(step.get("which", 1)) - 1])
     elif kind == "key":
-        check_world(False)
+        check_world(value == "f")
         ask("key", text=value)
     elif kind == "command":
         check_world(True)
@@ -272,7 +313,7 @@ def run(path):
     out = "%s/runs/%s" % (FOLDER, name)
     os.makedirs(out)      # refused if it is there, so an old result is never overwritten
     result = {"ok": False, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "world": WORLD, "packs": packs()}
-    state = {"programs": {}}
+    state = {"programs": {}, "seen": False}
     keep = False
     mine = False
     try:

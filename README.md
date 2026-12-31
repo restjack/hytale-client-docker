@@ -3,8 +3,8 @@
 Runs the Hytale game client in a container with an NVIDIA graphics card, on a virtual screen that you open in your browser.
 It is made for modders who want to look at an asset pack in the game.
 
-**Status: it works on one real computer** (Unraid): log in, install, and play in a Creative world. That computer has driver 580 without the setting below,
-so the game is drawn there by the processor, not by the card. Drawing on the card is **not tested yet**. Pictures on request are new and **not tried in the game yet**.
+**Status: it works on one real computer** (Unraid): log in, install, and play in a Creative world. The game is drawn there by the
+processor, without the card. Drawing on the card is **not tested yet**. Of the pictures on request, only starting the game and taking a picture were tried in the real game.
 
 ## What it does and doesn't do
 
@@ -44,6 +44,9 @@ The card is shared. Other containers keep using it, but they have to share its m
 7. Log in to Hytale there. A browser inside the container opens for it. Then install the game and play.
 8. Does the mouse only spin the view? Open the side bar of the page and turn on **Gaming mode** (or press Ctrl+Shift+M). The page then holds the
    mouse, as a game needs. Press Escape three times to leave it.
+
+**Without a graphics card:** take `--runtime nvidia --gpus all --device /dev/nvidia-modeset` out of **Extra Parameters** and add the variable `PIXELFLUX_WAYLAND`
+with the value `false`. The processor then draws the game: not smooth, but good enough for pictures. `--cpus=12 --memory=16g` there keeps the rest of the computer usable.
 
 More than one NVIDIA card? Change `--gpus all` to `--gpus device=` and the number of the card, at **Extra Parameters** (advanced view).
 
@@ -111,9 +114,14 @@ and `error.png` shows the screen. Each request needs a new name.
 | `{"wait": 5}` | waits, at most 120 seconds |
 | `{"expect": "words", "seconds": 60}` | waits until these words are on the screen |
 | `{"click": "Play", "which": 1}` | clicks on words, only on a few that belong to opening and leaving a world. `which` is needed if they are there more than once, counted from the top |
-| `{"key": "F8"}` | presses `F8`, `F12`, `Escape`, `Return` or `v` |
+| `{"key": "F8"}` | presses `F8`, `F12`, `Escape`, `Return` or `v`, and in the test world `f`: use the block you look at |
+| `{"click_at": [960, 540]}` | clicks on that place of the 1920 x 1080 screen. `right_click_at` and `point_at` (only move the mouse) work the same |
+| `{"write": "Main line"}` | writes in the text field you clicked on: letters, numbers, spaces and `. _ -` |
 | `{"command": "time ..."}` | a command of the game, without the `/`. Only `tp`, `time`, `weather`, `block set` and a few others |
 | `{"picture": "front"}` | saves the screen as `front.png`, 1920 x 1080 |
+
+`click_at`, `right_click_at`, `point_at` and `write` are for the screens of your own blocks. They only work in the test world, and only after an
+`expect` has found words of that screen. After a `key`, `click` or `command` a new `expect` is needed.
 
 With `"keep": true` next to `steps` the game stays open for the next request, for ten minutes.
 

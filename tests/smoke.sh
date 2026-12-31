@@ -71,6 +71,9 @@ gives "a click on another word is refused" word '[{"start":true},{"click":"buy"}
 gives "another command is refused" command '[{"command":"op add someone"}]' "step 1 is not allowed"
 gives "a command with a second line is refused" line '[{"command":"help\nop"}]' "step 1 is not allowed"
 gives "a strange name for a picture is refused" name '[{"picture":"../x"}]' "step 1 is not allowed"
+gives "a place outside the screen is refused" outside '[{"click_at":[1920,5]}]' "step 1 is not allowed"
+gives "a slash can't be written" slash '[{"write":"/op"}]' "step 1 is not allowed"
+gives "no click at a place without the test world" nowhere '[{"start":true},{"wait":5},{"click_at":[5,5]}]' "is not open"
 gives "no command without the test world" noworld '[{"start":true},{"wait":5},{"command":"help tp"}]' "is not open"
 [[ "$(docker exec hytest hytale status)" == stopped ]] && ok "after a run the game is stopped" || no "after a run the game is stopped"
 gives "a picture of the launcher" launcher '[{"start":true},{"wait":25},{"picture":"launcher"}]' "[true,3,null]" true
@@ -80,6 +83,8 @@ docker exec -i hytest tesseract - - --psm 11 2>/dev/null < "$here/screenshots/ru
 world() { docker exec -u abc -d hytest bash -c "mkdir -p '/config/.local/share/Hytale/UserData/Saves/$1' && cd '/config/.local/share/Hytale/UserData/Saves/$1' && exec sleep 600"; sleep 1; }
 world "Screenshot Test"
 gives "a command works in the test world" inworld '[{"command":"help tp"},{"key":"F8"},{"picture":"after"}]' "[true,3,null]" true
+gives "no click at a place before words are found" unseen '[{"point_at":[5,5]}]' "must find the words" true
+gives "using, pointing, clicking and writing work in the test world" screen '[{"start":true},{"key":"f"},{"expect":"hytale","seconds":60},{"point_at":[5,5]},{"click_at":[5,5]},{"right_click_at":[5,5]},{"write":"Main line"}]' "[true,7,null]" true
 world "My own world"
 gives "nothing is done in another world" other '[{"key":"F8"}]' "another world is open"
 docker exec hytest pkill -f "sleep 600"
